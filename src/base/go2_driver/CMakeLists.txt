@@ -14,13 +14,15 @@ find_package(tf2 REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
-
+find_package(std_msgs REQUIRED)
 
 
 
 add_executable(driver src/driver.cpp)
 add_executable(footprint_to_link src/footprint_to_link.cpp)
 add_executable(lowstate_to_imu src/lowstate_to_imu.cpp)
+add_executable(obstacle_range src/obstacle_range.cpp)
+add_executable(battery_monitor src/battery_monitor.cpp)
 
 target_include_directories(driver PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -59,10 +61,27 @@ ament_target_dependencies(
   "sensor_msgs"
 )
 
-install(TARGETS 
+ament_target_dependencies(
+  obstacle_range
+  "rclcpp"
+  "unitree_go"
+  "sensor_msgs"
+)
+
+ament_target_dependencies(
+  battery_monitor
+  "rclcpp"
+  "unitree_go"
+  "sensor_msgs"
+  "std_msgs"
+)
+
+install(TARGETS
   driver
   footprint_to_link
   lowstate_to_imu
+  obstacle_range
+  battery_monitor
   DESTINATION lib/${PROJECT_NAME})
 
 install(DIRECTORY launch params rviz DESTINATION share/${PROJECT_NAME})

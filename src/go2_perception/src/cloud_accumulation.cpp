@@ -10,8 +10,21 @@ class CloudAccumulator : public rclcpp::Node
 {
 public:
     CloudAccumulator() : Node("cloud_accumulator")
-    {   
-        RCLCPP_INFO(this->get_logger(), "Cloud accumulator node started.");
+    {
+        // L2 LiDAR 优化参数 (可运行时通过 ros2 param 调整)
+        this->declare_parameter<int>("max_clouds", 10);       // L2: 10帧 (L1: 25帧)
+        this->declare_parameter<float>("min_height", 0.05f);  // L2: 0.05m (96°FOV)
+        this->declare_parameter<float>("max_height", 1.2f);   // L2: 1.2m (96°FOV)
+        this->declare_parameter<int>("publish_rate_ms", 25);  // 发布周期ms
+
+        max_clouds_ = this->get_parameter("max_clouds").as_int();
+        min_height_ = this->get_parameter("min_height").as_double();
+        max_height_ = this->get_parameter("max_height").as_double();
+        int publish_ms = this->get_parameter("publish_rate_ms").as_int();
+
+        RCLCPP_INFO(this->get_logger(),
+            "Cloud accumulator (L2 optimized): max_clouds=%ld, height=[%.2f, %.2f]m, publish_rate=%dms",
+            max_clouds_, min_height_, max_height_, publish_ms);
         // 配置qos，确保数据能够传输，需要确认slam-toolbox用的是什么qos
         rclcpp::QoS qos = rclcpp::SensorDataQoS();
         qos.reliable();
@@ -31,7 +44,7 @@ public:
 
         // 创建定时器，定时发布数据
         timer_ = this->create_wall_timer(
-            25ms,
+            std::chrono::milliseconds(publish_ms),
             std::bind(&CloudAccumulator::timer_callback, this)
         );
     }
@@ -44,9 +57,9 @@ private:
     std::vector<sensor_msgs::msg::PointCloud2::ConstSharedPtr> clouds_; // 创建存储点云的容器(注意点云数据是只读的，不能被修改)
     sensor_msgs::msg::PointCloud2 accumulated_cloud_; // 创建累积点云数据
 
-    const size_t max_clouds_ = 25;  // 最多存储25帧点云数据
-    const float min_height_ = 0.2f; // 最小高度阈值
-    const float max_height_ = 0.8f; // 最大高度阈值
+    size_t max_clouds_ = 10;       // L2默认10帧
+    float min_height_ = 0.05f;     // L2默认0.05m
+    float max_height_ = 1.2f;      // L2默认1.2m
 
 
     // 回调函数（注意参数使用的是ConstSharedPtr类型, 防止点云信息被修改）

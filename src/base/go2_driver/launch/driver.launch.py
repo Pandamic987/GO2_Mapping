@@ -60,6 +60,24 @@ def generate_launch_description():
         Node(
             package="go2_driver",
             executable="lowstate_to_imu"
+        ),
+
+        # Go2 内置 4 路避障距离 → /range/{front,left,right,back}
+        Node(
+            package="go2_driver",
+            executable="obstacle_range"
+        ),
+
+        # 电池监控 → /battery_status
+        Node(
+            package="go2_driver",
+            executable="battery_monitor",
+            parameters=[{
+                "publish_rate": 1.0,
+                "full_voltage": 33.6,
+                "empty_voltage": 22.0,
+                "low_battery_v": 26.0,
+            }]
         )
     ])
 

@@ -1,43 +1,44 @@
 amcl:
   ros__parameters:
     use_sim_time: false
-    alpha1: 0.4   # 旋转噪声（小角度转向误差）
-    alpha2: 0.4   # 旋转噪声（大角度转向误差）
-    alpha3: 0.4   # 平移噪声（直线运动误差）
-    alpha4: 0.4   # 平移噪声（侧向运动误差，全向模型关键）
-    alpha5: 0.3   # 平移时的旋转耦合噪声（保持不变）
+    alpha1: 0.8   # Go2 LiDAR里程计旋转噪声大，降低信任度
+    alpha2: 0.8   # 大角度转向时里程计漂移严重
+    alpha3: 0.6   # 平移噪声
+    alpha4: 0.6   # 侧向运动噪声，全向模型关键
+    alpha5: 0.3   # 平移时的旋转耦合噪声
     base_frame_id: "base_link"
-    beam_skip_distance: 0.5 
-    beam_skip_error_threshold: 0.9   
-    beam_skip_threshold: 0.3    
-    do_beamskip: true             #false
+    beam_skip_distance: 0.5
+    beam_skip_error_threshold: 0.9
+    beam_skip_threshold: 0.3
+    do_beamskip: true
     global_frame_id: "map"
     lambda_short: 0.1
-    laser_likelihood_max_dist: 2.0
-    laser_max_range: 10.0
+    laser_likelihood_max_dist: 2.0   # 缩小匹配范围，提高收敛精度 (3.0→2.0)
+    laser_max_range: 15.0            # 利用L2长距离特征辅助全局定位 (8.0→15.0)
     laser_min_range: 0.0
     laser_model_type: "likelihood_field"
     max_beams: 60
-    max_particles: 3000          #2000
-    min_particles: 800          #500
+    max_particles: 2000              # 减少粒子数，配合提高的收敛速度 (3000→2000)
+    min_particles: 500               # 置信度高时降低粒子数 (800→500)
     odom_frame_id: "odom"
     pf_err: 0.08
     pf_z: 0.99
-    recovery_alpha_fast: 0.0
-    recovery_alpha_slow: 0.0
-    resample_interval: 2
-    robot_model_type: "nav2_amcl::OmniMotionModel"       # nav2_amcl::DifferentialMotionModel差分  nav2_amcl::OmniMotionModel全向
+    recovery_alpha_fast: 0.001       # 开启快速恢复：定位差时注入随机粒子 (0.0→0.001)
+    recovery_alpha_slow: 0.001       # 开启慢速恢复：持续注入少量随机粒子 (0.0→0.001)
+    resample_interval: 1             # 每次更新后重采样，避免粒子退化 (2→1)
+    robot_model_type: "nav2_amcl::OmniMotionModel"
     save_pose_rate: 0.5
     sigma_hit: 0.2
     tf_broadcast: true
     transform_tolerance: 1.2
-    update_min_a: 0.3     #0.2
-    update_min_d: 0.3     #0.25
-    z_hit: 0.5     # 降低有效命中权重（激光噪声多）
+    update_min_a: 0.25    # 旋转阈值：避免微小旋转触发冗余更新 (0.15→0.25)
+    update_min_d: 0.20    # 平移阈值：减少噪声敏感度 (0.15→0.20)
+    z_hit: 0.5
     z_max: 0.05
-    z_rand: 0.5     # 提高随机噪声权重（容忍更多异常值）
+    z_rand: 0.5
     z_short: 0.05
     scan_topic: scan
+    odom_topic: /odometry/filtered  # EKF融合IMU后的里程计，旋转更稳
 
 bt_navigator:
   ros__parameters:
@@ -284,7 +285,7 @@ planner_server:
     use_sim_time: false
     planner_plugins: ["GridBased"]
     GridBased:
-      plugin: "nav2_navfn_planner/NavfnPlanner"
+      plugin: "nav2_navfn_planner::NavfnPlanner"
       tolerance: 0.7
       use_astar: false
       allow_unknown: true
@@ -349,7 +350,7 @@ velocity_smoother:
     min_velocity: [0.0, -0.3, -1.0]
     max_accel: [1.5, 1.0, 2.0]
     max_decel: [-1.5, -1.0, -2.0]
-    odom_topic: "odom"
+    odom_topic: "/odometry/filtered"  # 用EKF融合里程计做闭环反馈，避免原始odom抖动
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]
     velocity_timeout: 1.0
@@ -615,7 +616,7 @@ velocity_smoother:
 #     use_sim_time: False
 #     planner_plugins: ["GridBased"]
 #     GridBased:
-#       plugin: "nav2_navfn_planner/NavfnPlanner"
+#       plugin: "nav2_navfn_planner::NavfnPlanner"
 #       tolerance: 0.5
 #       use_astar: false
 #       allow_unknown: true

@@ -14,8 +14,9 @@ public:
         RCLCPP_INFO(this->get_logger(), "TwistBridge创建，可以将geometry_msgs/msg/twist消息转换成unitree_api/msg/request消息!");
         //创建一个request发布对象
         request_pub_ = this->create_publisher<unitree_api::msg::Request>("/api/sport/request", 10);
-        //创建一个twist订阅对象
+        //订阅 /cmd_vel (键盘控制) 和 /cmd_vel_nav (Nav2 控制器)
         twist_sub_ = this->create_subscription<geometry_msgs::msg::Twist>("cmd_vel", 10, std::bind(&TwistBridge::twist_cb, this, _1));
+        twist_sub_nav_ = this->create_subscription<geometry_msgs::msg::Twist>("cmd_vel_nav", 10, std::bind(&TwistBridge::twist_cb, this, _1));
     }
 
 private:
@@ -47,6 +48,7 @@ private:
     }
     rclcpp::Publisher<unitree_api::msg::Request>::SharedPtr request_pub_;
     rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr twist_sub_;
+    rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr twist_sub_nav_;
 };
 
 int main(int argc, char ** argv)

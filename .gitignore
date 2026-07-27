@@ -1,5 +1,33 @@
+# Build artifacts
 build/
 install/
 log/
+
+# Python
 __pycache__/
 *.pyc
+*.pyo
+*.egg-info/
+*.egg
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+*.cmake
+
+# IDE
+.vscode/
+.idea/
+
+# ROS2 logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temp
+*.swp
+*.swo
+*~

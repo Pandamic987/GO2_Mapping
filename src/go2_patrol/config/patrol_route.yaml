@@ -1,0 +1,35 @@
+# Go2 巡逻路网定义
+# 在 RViz 中建图后, 记录路点坐标填入下方
+# pose: [x, y, yaw(弧度)]
+# type: dock(充电桩) | patrol(巡逻点) | inspect(检视停留点)
+
+waypoints:
+  - name: "充电桩"
+    pose: [0.0, 0.0, 0.0]
+    type: "dock"
+    wait_sec: 0
+
+  - name: "路点1"
+    pose: [2.0, 0.0, 0.0]
+    type: "patrol"
+    wait_sec: 0
+
+  - name: "路点2"
+    pose: [4.0, 1.0, 1.57]
+    type: "patrol"
+    wait_sec: 0
+
+  - name: "检视点A"
+    pose: [6.0, 2.0, 3.14]
+    type: "inspect"
+    wait_sec: 5
+
+  - name: "路点3"
+    pose: [4.0, 3.0, -1.57]
+    type: "patrol"
+    wait_sec: 0
+
+  - name: "路点4"
+    pose: [2.0, 2.0, 0.0]
+    type: "patrol"
+    wait_sec: 0
