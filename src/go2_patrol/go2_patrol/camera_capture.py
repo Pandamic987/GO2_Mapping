@@ -18,7 +18,7 @@ class CameraCapture(Node):
 
         # ── 参数 ──
         self.declare_parameter("fps", 3.0)
-        self.declare_parameter("provider", "auto")  # udp | image_file | webcam | auto
+        self.declare_parameter("provider", "image_file")  # 默认离线测试; 连Go2后改为udp/sdk
         self.declare_parameter("udp_address", "udp://230.1.1.1:1720")
         self.declare_parameter("image_dir", "~/go2_test_images")
         self.declare_parameter("device_id", 0)

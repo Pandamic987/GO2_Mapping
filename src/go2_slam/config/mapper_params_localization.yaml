@@ -1,0 +1,44 @@
+# slam_toolbox 定位模式 — 替代 AMCL 粒子滤波
+# Karto 扫描匹配对 L2 不规则扫描线更鲁棒
+slam_toolbox:
+  ros__parameters:
+    # ── 定位模式 ──
+    mode: localization
+    map_file_name: ""          # 由 launch 参数传入
+    map_start_pose: [0.0, 0.0, 0.0]
+    map_start_at_dock: true
+
+    # ── L2 优化参数 ──
+    resolution: 0.03           # 与建图时一致
+    base_frame: base_footprint # 与 /scan frame_id 一致
+    odom_frame: odom
+    map_frame: map
+    scan_topic: /scan
+
+    # ── 扫描匹配 ──
+    minimum_travel_distance: 0.15
+    minimum_travel_heading: 0.15
+    scan_buffer_size: 3        # 小缓冲 = 更低延迟
+    scan_queue_size: 3
+
+    # 关联搜索窗口 (米)
+    correlation_search_space_dimension: 0.3  # 紧窗口 = 更快匹配
+    correlation_search_space_resolution: 0.01
+    correlation_search_space_smear_dev: 0.03
+
+    # 回环 (定位模式不需要)
+    do_loop_closing: false
+    loop_search_maximum_distance: 3.0
+    loop_match_minimum_chain_size: 5
+    loop_match_maximum_variance_coarse: 3.0
+    loop_match_minimum_response_coarse: 0.35
+    loop_match_minimum_response_fine: 0.45
+
+    # ── 发布 ──
+    transform_publish_period: 0.05     # 20Hz TF
+    map_update_interval: 2.0
+
+    # ── 通用 ──
+    max_laser_range: 15.0
+    minimum_time_interval: 0.3
+    use_sim_time: false

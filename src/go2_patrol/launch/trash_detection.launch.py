@@ -6,7 +6,7 @@ from launch.substitutions import LaunchConfiguration
 
 
 def generate_launch_description():
-    provider = LaunchConfiguration("provider", default="auto")
+    provider = LaunchConfiguration("provider", default="image_file")
 
     return LaunchDescription([
         DeclareLaunchArgument("provider", default_value=provider,

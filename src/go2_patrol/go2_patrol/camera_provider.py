@@ -169,6 +169,59 @@ class WebcamProvider(CameraProvider):
 
 
 # ═══════════════════════════════════════════════════════════════
+# Unitree SDK 后端 (需 unitree_sdk2py)
+# 安装: pip install unitree_sdk2py
+# ═══════════════════════════════════════════════════════════════
+
+class SDKCameraProvider(CameraProvider):
+    """Unitree VideoClient API 1001 — 直接 DDS RPC 获取 JPEG 帧"""
+    def __init__(self, timeout=3.0):
+        self.timeout = timeout
+        self._client = None
+        self._init_attempted = False
+        self._last_frame = None
+
+    def _init(self):
+        if self._init_attempted:
+            return
+        self._init_attempted = True
+        try:
+            from unitree_sdk2py.go2.video.video_client import VideoClient
+            self._client = VideoClient()
+            self._client.SetTimeout(self.timeout)
+            self._client.Init()
+        except ImportError:
+            pass  # SDK 未安装
+        except Exception:
+            self._client = None
+
+    def get_frame(self):
+        self._init()
+        if self._client is None:
+            return None
+        try:
+            code, data = self._client.GetImageSample()
+            if code == 0 and data:
+                import numpy as np
+                img = cv2.imdecode(
+                    np.frombuffer(bytes(data), dtype=np.uint8),
+                    cv2.IMREAD_COLOR)
+                if img is not None and img.size > 0:
+                    self._last_frame = img
+                    return img
+        except Exception:
+            pass
+        return self._last_frame  # 失败时返回上一帧
+
+    def is_healthy(self):
+        return self._client is not None and self._last_frame is not None
+
+    def close(self):
+        self._client = None
+        self._last_frame = None
+
+
+# ═══════════════════════════════════════════════════════════════
 # 混合降级后端
 # ═══════════════════════════════════════════════════════════════
 
@@ -233,6 +286,8 @@ def create_provider(name: str, **kwargs) -> CameraProvider:
             device_id=kwargs.get("device_id", 0),
             width=kwargs.get("width", 640),
             height=kwargs.get("height", 480)),
+        "sdk": lambda: SDKCameraProvider(
+            timeout=kwargs.get("ffmpeg_timeout", 3.0)),
     }
     if name not in providers:
         raise ValueError(f"Unknown provider: {name}. Options: {list(providers.keys())}")

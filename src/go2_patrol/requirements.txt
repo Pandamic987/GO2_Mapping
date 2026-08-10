@@ -1,0 +1,8 @@
+# Go2 Patrol - Python dependencies
+# Install for system Python (ROS2 Jazzy uses system Python 3.12):
+#   /usr/bin/python3 -m pip install --break-system-packages -r requirements.txt
+
+openai>=1.0          # Qwen API (qwen_detector)
+opencv-python>=4.5   # Image processing
+numpy>=1.21
+pyyaml>=6.0          # Route config parsing
