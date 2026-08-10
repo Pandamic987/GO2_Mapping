@@ -21,10 +21,10 @@ public:
       RCLCPP_INFO(this->get_logger(), "Driver节点创建, 用于发布里程计消息，坐标变换和关节状态信息");
 
       // 声明参数
-      // this->declare_parameter("publish_tf", true);
+      this->declare_parameter("publish_tf", true);
 
       // 获取参数
-      // publish_tf = this->get_parameter("publish_tf").as_bool();
+      publish_tf = this->get_parameter("publish_tf").as_bool();
 
       //坐标变换广播器
       tf_bro_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
@@ -57,7 +57,7 @@ private:
     // 创建订阅者，订阅机器狗高层运动状态
     rclcpp::Subscription<unitree_go::msg::SportModeState>::SharedPtr sub_;
     
-    // bool publish_tf, odom_published_;
+    bool publish_tf;
     double body_height_;
 
     void state_cb(const unitree_go::msg::SportModeState::SharedPtr state_msg)
@@ -106,7 +106,9 @@ private:
         transform.transform.rotation.y = msg->pose.orientation.y;  
         transform.transform.rotation.z = msg->pose.orientation.z;  
         transform.transform.rotation.w = msg->pose.orientation.w;  
-        tf_bro_->sendTransform(transform);  
+        if (publish_tf) {
+            tf_bro_->sendTransform(transform);
+        }
 
         nav_msgs::msg::Odometry odom;    
         odom.header.stamp = now;    

@@ -5,8 +5,8 @@ Go2 健康监控节点 — 监控关键 topic 频率，检测异常时发布告�
 """
 import rclpy
 from rclpy.node import Node
-from std_msgs.msg import String, Header
-from sensor_msgs.msg import BatteryState, LaserScan
+from std_msgs.msg import String
+from sensor_msgs.msg import BatteryState, Imu, LaserScan
 from nav_msgs.msg import Odometry
 import json
 import time
@@ -66,7 +66,7 @@ class HealthMonitor(Node):
         self.create_subscription(Odometry, "/odometry/filtered", self._odom_cb, 10)
         self.create_subscription(BatteryState, "/battery_status", self._batt_cb, 10)
         self.create_subscription(String, "/patrol/state", self._state_cb, 10)
-        self.create_subscription(Header, "/imu", self._imu_cb, 10)  # 仅检查 header
+        self.create_subscription(Imu, "/imu", self._imu_cb, 10)
 
         # ── 发布 ──
         self.status_pub = self.create_publisher(String, "/patrol/health", 10)

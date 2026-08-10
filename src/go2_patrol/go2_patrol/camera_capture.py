@@ -1,75 +1,81 @@
 #!/usr/bin/env python3
 """
-Go2 相机桥接节点 — ffmpeg 从 UDP 组播截帧 → ROS2 Image topic
-Go2 前向相机通过 UDP 组播 230.1.1.1:1720 发送 H.264 视频流
-本节点用 ffmpeg 周期截帧，发布到 /camera/image_raw
+Go2 相机桥接节点 — 多后端相机 → /camera/image_raw
+后端: udp / image_file / webcam / auto(udp+降级)
 """
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
+from std_msgs.msg import String
 from cv_bridge import CvBridge
-import subprocess
-import numpy as np
-import tempfile
-import os
-import cv2
+from go2_patrol.camera_provider import create_provider, create_default_provider
+import time
 
 
 class CameraCapture(Node):
     def __init__(self):
         super().__init__("camera_capture")
 
-        self.declare_parameter("fps", 3.0)                 # 截帧频率
+        # ── 参数 ──
+        self.declare_parameter("fps", 3.0)
+        self.declare_parameter("provider", "auto")  # udp | image_file | webcam | auto
         self.declare_parameter("udp_address", "udp://230.1.1.1:1720")
-        self.declare_parameter("multicast_iface", "enP7s7")
-        self.declare_parameter("ffmpeg_timeout", 5)        # 每次截帧超时(秒)
+        self.declare_parameter("image_dir", "~/go2_test_images")
+        self.declare_parameter("device_id", 0)
+        self.declare_parameter("ffmpeg_timeout", 5.0)
+        self.declare_parameter("max_failures", 10)
 
-        self.fps = self.get_parameter("fps").value
-        self.udp = self.get_parameter("udp_address").value
-        self.iface = self.get_parameter("multicast_iface").value
-        self.timeout = self.get_parameter("ffmpeg_timeout").value
+        fps = self.get_parameter("fps").value
+        provider_name = self.get_parameter("provider").value
+
+        # ── 创建相机后端 ──
+        kwargs = {
+            "udp_address": self.get_parameter("udp_address").value,
+            "image_dir": self.get_parameter("image_dir").value,
+            "device_id": self.get_parameter("device_id").value,
+            "ffmpeg_timeout": self.get_parameter("ffmpeg_timeout").value,
+            "max_failures": self.get_parameter("max_failures").value,
+        }
+        if provider_name == "auto":
+            self.provider = create_default_provider(**kwargs)
+        else:
+            self.provider = create_provider(provider_name, **kwargs)
 
         self.bridge = CvBridge()
         self.pub = self.create_publisher(Image, "/camera/image_raw", 10)
-        self.timer = self.create_timer(1.0 / self.fps, self.capture)
+        self.status_pub = self.create_publisher(String, "/camera/status", 10)
+        self.timer = self.create_timer(1.0 / fps, self.capture)
 
         self.frame_count = 0
-        self.get_logger().info(f"📷 相机桥接就绪: {self.udp} → /camera/image_raw @ {self.fps}Hz")
+        self.fail_count = 0
+        self.get_logger().info(
+            f"📷 {provider_name} provider → /camera/image_raw @ {fps}Hz")
 
     def capture(self):
-        """用 ffmpeg 抓一帧"""
-        tmpfile = os.path.join(tempfile.gettempdir(), f"go2_frame_{os.getpid()}.jpg")
+        frame = self.provider.get_frame()
+        if frame is not None:
+            msg = self.bridge.cv2_to_imgmsg(frame, "bgr8")
+            msg.header.stamp = self.get_clock().now().to_msg()
+            msg.header.frame_id = "camera_link"
+            self.pub.publish(msg)
+            self.frame_count += 1
+            self.fail_count = 0
+            if self.frame_count % 30 == 0:
+                self.get_logger().info(f"📷 {self.frame_count} 帧",
+                                       throttle_duration_sec=30)
+        else:
+            self.fail_count += 1
+            if self.fail_count == 1:
+                self.get_logger().warn("⚠️  相机无数据", throttle_duration_sec=10)
 
-        cmd = [
-            "ffmpeg",
-            "-loglevel", "error",
-            "-timeout", str(self.timeout * 1000000),  # 微秒
-            "-i", self.udp,
-            "-vframes", "1",
-            "-f", "image2",
-            "-y", tmpfile,
-        ]
+        # 发布状态
+        status = String()
+        status.data = str(int(self.provider.is_healthy()))
+        self.status_pub.publish(status)
 
-        try:
-            subprocess.run(cmd, timeout=self.timeout + 2, check=False)
-            if os.path.exists(tmpfile) and os.path.getsize(tmpfile) > 100:
-                img = cv2.imread(tmpfile)
-                if img is not None:
-                    msg = self.bridge.cv2_to_imgmsg(img, "bgr8")
-                    msg.header.stamp = self.get_clock().now().to_msg()
-                    msg.header.frame_id = "camera_link"
-                    self.pub.publish(msg)
-                    self.frame_count += 1
-                    if self.frame_count % 30 == 0:
-                        self.get_logger().info(f"📷 已发布 {self.frame_count} 帧")
-            else:
-                self.get_logger().warn("UDP 视频流无数据，请确认机器狗已开机", throttle_duration_sec=10)
-
-        except subprocess.TimeoutExpired:
-            self.get_logger().warn("ffmpeg 超时", throttle_duration_sec=30)
-        finally:
-            if os.path.exists(tmpfile):
-                os.remove(tmpfile)
+    def destroy_node(self):
+        self.provider.close()
+        super().destroy_node()
 
 
 def main():
@@ -79,5 +85,6 @@ def main():
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
-    node.destroy_node()
-    rclpy.shutdown()
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()

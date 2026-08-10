@@ -11,6 +11,12 @@
 
   <depend>rclcpp</depend>
   <depend>sensor_msgs</depend>
+  <depend>laser_geometry</depend>
+  <depend>message_filters</depend>
+  <depend>rclcpp_components</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_sensor_msgs</depend>
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>

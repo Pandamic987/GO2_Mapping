@@ -53,7 +53,8 @@ def generate_launch_description():
         Node(
             package="go2_driver",
             executable="driver",
-            parameters=[os.path.join(go2_driver_pkg, "params", "driver.yaml")]
+            parameters=[os.path.join(go2_driver_pkg, "params", "driver.yaml"),
+                        {"publish_tf": False}]  # 关掉driver的TF广播，由EKF接管
         ),
 
         # imu

@@ -45,7 +45,7 @@ ekf_filter_node:
         publish_acceleration: false
 
 # Whether to broadcast the transformation over the /tf topic. Defaults to true if unspecified.
-        publish_tf: true     # EKF广播odom→base_link，100Hz平滑，覆盖driver的原始抖动TF (false→true)
+        publish_tf: true     # EKF接管odom→base_footprint TF，100Hz平滑，避开driver的TF竞争问题
 
 # REP-105 (http://www.ros.org/reps/rep-0105.html) specifies four principal coordinate frames: base_link, odom, map, and
 # earth. base_link is the coordinate frame that is affixed to the robot. Both odom and map are world-fixed frames.
@@ -68,7 +68,7 @@ ekf_filter_node:
 #         estimation node from robot_localization! However, that instance should *not* fuse the global data.
         map_frame: map              # Defaults to "map" if unspecified
         odom_frame: odom            # Defaults to "odom" if unspecified
-        base_link_frame: base_link  # Defaults to "base_link" if unspecified
+        base_link_frame: base_footprint  # 与/odom的child_frame_id和/scan的frame_id一致
         world_frame: odom             # Defaults to the value of odom_frame if unspecified
 
 # The filter accepts an arbitrary number of inputs from each input message type (nav_msgs/Odometry,
