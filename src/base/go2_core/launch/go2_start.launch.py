@@ -1,7 +1,7 @@
 from launch import LaunchDescription
 from launch_ros.actions import Node
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration, Command
+from launch.substitutions import LaunchConfiguration, Command, PythonExpression
 from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from ament_index_python.packages import get_package_share_directory
@@ -21,6 +21,14 @@ def generate_launch_description():
         name="use_slamtoolbox",
         default_value="true"
     )
+    # Point-LIO 3D SLAM (替代 slam_toolbox; use_plio=true 时自动关 slamtoolbox)
+    use_plio = DeclareLaunchArgument(
+        name="use_plio",
+        default_value="false"
+    )
+    use_plio_cond = IfCondition(
+        PythonExpression(["'true' if '", LaunchConfiguration('use_plio'),
+                          "' == 'true' else 'false'"]))
 
     # 里程计融合imu
     go2_robot_localization = IncludeLaunchDescription(
@@ -43,12 +51,24 @@ def generate_launch_description():
             )
         )
 
-    # slam-toolbox 配置
+    # slam-toolbox 配置 (use_plio=true 时自动关闭, 由 Point-LIO 替代)
     go2_slamtoolbox_launch = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(go2_slam_pkg, "launch", "go2_slamtoolbox.launch.py")
             ),
-            condition=IfCondition(LaunchConfiguration('use_slamtoolbox'))
+            condition=IfCondition(
+                PythonExpression(["'true' if '",
+                    LaunchConfiguration('use_slamtoolbox'),
+                    "' == 'true' and '", LaunchConfiguration('use_plio'),
+                    "' != 'true' else 'false'"]))
+        )
+
+    # Point-LIO 3D SLAM (替代 slam_toolbox)
+    go2_plio_launch = IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(go2_perception_pkg, "launch", "point_lio_nav.launch.py")
+            ),
+            condition=use_plio_cond
         )
 
     # 包含rviz2
@@ -62,8 +82,10 @@ def generate_launch_description():
     return LaunchDescription([
         go2_driver_launch,
         use_slamtoolbox,
+        use_plio,
         go2_robot_localization,
         go2_pointcloud_launch,
+        go2_plio_launch,
         go2_slamtoolbox_launch,
         rviz_node
     ])

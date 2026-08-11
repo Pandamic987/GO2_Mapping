@@ -1,8 +1,9 @@
 from launch import LaunchDescription
 from launch_ros.actions import Node
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from ament_index_python.packages import get_package_share_directory
 import os
 
@@ -18,8 +19,18 @@ def generate_launch_description():
         "map",
         default_value=os.path.expanduser("~/go2_map.yaml"),
     )
+    localization_arg = DeclareLaunchArgument(
+        "localization", default_value="amcl",
+        description="定位方案: amcl (2D粒子滤波, 默认) | plio (Point-LIO 3D SLAM)")
     use_sim_time = LaunchConfiguration("use_sim_time", default="false")
     params_file = os.path.join(go2_nav2_pkg, "config", "nav2_params.yaml")
+
+    # 定位方式选择
+    loc = LaunchConfiguration("localization")
+    use_amcl = PythonExpression(
+        ["'true' if '", loc, "' == 'amcl' else 'false'"])
+    use_plio = PythonExpression(
+        ["'true' if '", loc, "' == 'plio' else 'false'"])
 
     # === 感知层 (7 nodes) ===
     driver_launch = IncludeLaunchDescription(
@@ -48,19 +59,32 @@ def generate_launch_description():
         launch_arguments=[("use_joint_state_publisher", "false")]
     )
 
-    # === 定位层 (2 nodes) ===
+    # === 定位层 ===
+    # amcl 模式: map_server 加载静态地图 + AMCL 粒子滤波
     map_server = Node(
         package="nav2_map_server", executable="map_server", name="map_server",
         parameters=[{"yaml_filename": LaunchConfiguration("map")}],
+        condition=IfCondition(use_amcl),
     )
     amcl = Node(
         package="nav2_amcl", executable="amcl", name="amcl",
         parameters=[params_file],
+        condition=IfCondition(use_amcl),
     )
     lifecycle_loc = Node(
         package="nav2_lifecycle_manager", executable="lifecycle_manager",
         name="lifecycle_manager_localization",
         parameters=[{"autostart": True, "node_names": ["map_server", "amcl"]}],
+        condition=IfCondition(use_amcl),
+    )
+
+    # plio 模式: Point-LIO 3D SLAM (替代 AMCL)
+    # 提供: /aft_mapped_to_init + /cloud_registered → /map + map→odom TF
+    point_lio_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(go2_perception_pkg, "launch", "point_lio_nav.launch.py")
+        ),
+        condition=IfCondition(use_plio),
     )
 
     # === 导航层 (6 nodes: planner + controller + BT + behavior + smoother + costmaps) ===
@@ -113,8 +137,9 @@ def generate_launch_description():
 
     return LaunchDescription([
         LogInfo(msg="=== Go2 Navigation2 ==="),
-        map_arg,
+        map_arg, localization_arg,
         driver_launch, ekf_launch, pointcloud_launch, robot_model_launch,
+        point_lio_launch,
         map_server, amcl, lifecycle_loc,
         planner, controller, velocity_smoother, bt_navigator, behavior, smoother, lifecycle_nav,
         rviz,

@@ -71,14 +71,16 @@ export CYCLONEDDS_URI="file://$HOME/.go2_logs/cyclonedds_slam.xml"
 
 ### 建图
 ```bash
-bash ~/Desktop/go2-slam.sh
+bash ~/Desktop/go2-slam.sh              # 2D 建图 (slam_toolbox)
+bash ~/Desktop/go2-slam.sh --plio       # 3D 建图 (Point-LIO, 替代 slam_toolbox)
 # 遥控推狗走一圈，Ctrl+C 关闭
 ros2 run nav2_map_server map_saver_cli -f ~/go2_map_l2
 ```
 
 ### 导航
 ```bash
-bash ~/Desktop/go2-nav.sh ~/go2_map_l2.yaml
+bash ~/Desktop/go2-nav.sh ~/go2_map_l2.yaml       # 2D 定位 (AMCL)
+bash ~/Desktop/go2-nav.sh ~/go2_map_l2.yaml --3d  # 3D 定位 (Point-LIO, 跳过 AMCL)
 # RViz: 2D Pose Estimate → 2D Goal Pose
 ```
 
