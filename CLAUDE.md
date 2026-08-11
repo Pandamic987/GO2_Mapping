@@ -119,5 +119,3 @@ colcon build --symlink-install
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest src/go2_patrol/test/ -v
 ```
 
-## 对话恢复
-新对话开头说: "参考 ~/Desktop/system.md，继续开发"
