@@ -1,7 +1,7 @@
 # Go2 巡逻系统项目
 
 ## 项目概述
-Unitree Go2 X 四足机器人全自主巡逻系统。ROS2 Jazzy，L2 LiDAR，slam_toolbox + Nav2。
+Unitree Go2 X 四足机器人全自主巡逻系统。ROS2 Jazzy，L2 LiDAR，slam_toolbox + Nav2 + Point-LIO（3D SLAM 备选）。
 
 ## 关键文件
 - 项目方案+日志: ~/Desktop/system.md
@@ -20,14 +20,21 @@ Unitree Go2 X 四足机器人全自主巡逻系统。ROS2 Jazzy，L2 LiDAR，sla
 
 ```
 Go2 (机器人)                       DGX Spark (主机)
-├─ /utlidar/cloud_deskewed ────→ cloud_accumulation → /scan → AMCL
-├─ /utlidar/robot_pose ────────→ driver → /odom → EKF → /odometry/filtered
-├─ /utlidar/imu ───────────────→ EKF ↑                    → AMCL motion model
+├─ /utlidar/cloud_deskewed ──┬──→ cloud_accumulation → /scan → AMCL (2D 旧方案)
+│                            └──→ Point-LIO → /aft_mapped_to_init → map→base_footprint
+│                                  └→ /cloud_registered → cloud_map_to_2d → /map (3D 新方案)
+├─ /utlidar/robot_pose ──────┬──→ driver → /odom → EKF → /odometry/filtered
+├─ /utlidar/imu ─────────────┴──→ EKF ↑                    → AMCL motion model
 ├─ /lf/lowstate ───────────────→ battery_monitor → /battery_status
 ├─ /lf/sportmodestate ─────────→ driver (body_height)
 ├─ /api/sport/request ←──────── twist_bridge ← Nav2 ← cmd_vel
 └─ 相机(需扩展坞) ──(SDK)──→ camera_capture → qwen_detector → /detection/alert
 ```
+
+Point-LIO 完整模式 TF: `map → odom → base_footprint → base_link → imu`
+- `map → base_footprint`: Point-LIO 全局定位 (替代 AMCL)
+- `odom → base_footprint`: EKF 高频平滑
+- `map → odom`: cloud_map_to_2d 计算 (Point-LIO ∘ EKF⁻¹)
 
 ### TF 树
 ```
@@ -101,12 +108,26 @@ ros2 launch go2_patrol trash_detection.launch.py provider:=image_file
 # 测试图片目录: ~/go2_test_images/
 ```
 
+### Point-LIO 3D SLAM (Plan C 已实现)
+```bash
+# 完整 3D SLAM: L2 → 3D 地图 → /map 栅格 → Nav2
+ros2 launch go2_perception point_lio_nav.launch.py
+# 纯里程计模式 (替代 EKF 的 /odom 输入, 保留 slam_toolbox 2D 定位)
+ros2 launch go2_perception point_lio_nav.launch.py odom_only:=true
+# 单独启动 Point-LIO (带 RViz)
+ros2 launch point_lio mapping_go2_l2.launch.py rviz:=true
+```
+> 需要先 `bash ~/Desktop/go2-slam.sh` 提供 L2 点云 + IMU (主机侧直接订阅 /utlidar/cloud_deskewed)
+
 ## 已知问题
 
 1. **L2 LiDAR 转 2D scan 质量差** — 社区确认 L2 不适合 AMCL 2D 定位。备选方案:
    - Plan A: slam_toolbox localization 模式 (Karto 扫描匹配)
    - Plan B: 修复 CycloneDDS 类型哈希，直连 Go2 内置 LIO-SAM
-   - Plan C: 移植 point_lio_ros2 到 Jazzy
+   - Plan C: **Point-LIO 3D SLAM (已移植 Jazzy)** ✅ — 绕过 2D 投影，直接消费 L2 原始点云
+     - `src/point_lio_ros2/` (go2_l2.yaml + mapping_go2_l2.launch.py)
+     - `cloud_map_to_2d` 节点: /cloud_registered → /map (z切片投影) + map→odom TF
+     - ⚠️ L2 点云 frame_id 是 L2 传感器系, 近似 base_footprint; 严格场景需标定外参
 
 2. **相机需要扩展坞** — 当前用 UDP 组播(不可靠)或离线图片模式(测试用)
    - 扩展坞到手后切换到 SDK VideoClient (API 1001)

@@ -23,9 +23,13 @@ find_package(message_filters REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(tf2_sensor_msgs REQUIRED)
+find_package(tf2_geometry_msgs REQUIRED)
+find_package(pcl_ros REQUIRED)
+find_package(pcl_conversions REQUIRED)
 
 include_directories(
   include
@@ -71,6 +75,25 @@ ament_target_dependencies(cloud_accumulation
 
 install(TARGETS
   cloud_accumulation
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+add_executable(cloud_map_to_2d
+  src/cloud_map_to_2d.cpp
+)
+ament_target_dependencies(cloud_map_to_2d
+  "rclcpp"
+  "sensor_msgs"
+  "nav_msgs"
+  "tf2"
+  "tf2_ros"
+  "tf2_geometry_msgs"
+  "pcl_ros"
+  "pcl_conversions"
+)
+
+install(TARGETS
+  cloud_map_to_2d
   DESTINATION lib/${PROJECT_NAME}
 )
 

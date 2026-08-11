@@ -1,0 +1,61 @@
+/**:
+    ros__parameters:
+        common:
+            # Go2 L2 LiDAR 实际发布 topic（与 unilidar_sdk2 直连不同）
+            lid_topic: "/utlidar/cloud_deskewed"
+            imu_topic: "/utlidar/imu"
+            con_frame: false # true: 合并多帧点云为一帧
+            con_frame_num: 1
+            cut_frame: false # true: 切分一帧为多子帧
+            cut_frame_time_interval: 0.1 # 应为 1/LiDAR频率 的整数分之一
+            time_lag_imu_to_lidar: 0.0 # IMU 与 LiDAR 时间偏移（需标定）
+
+        preprocess:
+            lidar_type: 5
+            scan_line: 18
+            timestamp_unit: 0  # PointCloud2 中 time/t 字段单位: 0-秒, 1-毫秒, 2-微秒, 3-纳秒
+                               # Go2 L2 固件输出 deskewed 点云 time 字段为帧内相对秒
+            blind: 0.5
+
+        mapping:
+            imu_en: true
+            start_in_aggressive_motion: false
+            extrinsic_est_en: false # 剧烈运动时置 false
+            imu_time_inte: 0.004 # = 1 / IMU频率 (L2 内置 IMU 250Hz)
+            satu_acc: 30.0
+            satu_gyro: 35.0
+            acc_norm: 9.81 # IMU 加速度单位 m/s^2
+            lidar_meas_cov: 0.01
+            acc_cov_output: 500.0
+            gyr_cov_output: 1000.0
+            b_acc_cov: 0.0001
+            b_gyr_cov: 0.0001
+            imu_meas_acc_cov: 0.1
+            imu_meas_omg_cov: 0.1
+            gyr_cov_input: 0.01
+            acc_cov_input: 0.1
+            plane_thr: 0.1
+            match_s: 81.0
+            fov_degree: 180.0
+            det_range: 100.0
+            gravity_align: true # z 轴对齐重力方向
+            gravity: [0.0, 0.0, -9.810]
+            gravity_init: [0.0, 0.0, -9.810]
+
+            # IMU → LiDAR 外参（L2 内置，与官方一致；实机可微调）
+            extrinsic_T: [ 0.007698, 0.014655, -0.00667]
+            extrinsic_R: [ 1.0, 0.0, 0.0,
+                          0.0, 1.0, 0.0,
+                          0.0, 0.0, 1.0 ]
+
+        odometry:
+            publish_odometry_without_downsample: true
+
+        publish:
+            path_en: true
+            scan_publish_en: true
+            scan_bodyframe_pub_en: false
+
+        pcd_save:
+            pcd_save_en: false  # Go2 巡逻模式不落盘 PCD（避免内存溢出）；建图时可改 true
+            interval: -1

@@ -118,8 +118,54 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest src/go2_patrol/test/ -v
 /usr/bin/python3 -m pip install --break-system-packages -r src/go2_patrol/requirements.txt
 ```
 
+## Point-LIO 3D SLAM（Plan C）
+
+L2 是 3D 非重复扫描雷达，转 2D scan 后 AMCL 定位质量差。**Point-LIO 直接消费 L2 原始点云做 3D SLAM**，绕过 2D 投影瓶颈。
+
+### 依赖安装（一次性）
+
+```bash
+sudo apt install -y ros-jazzy-pcl-ros ros-jazzy-visualization-msgs
+```
+
+### 启动
+
+```bash
+# 完整 3D SLAM: L2 → 3D地图 → /map 栅格 → Nav2
+ros2 launch go2_perception point_lio_nav.launch.py
+
+# 纯里程计模式: 只输出 /odom_corrected, 供 EKF/AMCL 使用
+ros2 launch go2_perception point_lio_nav.launch.py odom_only:=true
+```
+
+> 前提：`bash ~/Desktop/go2-slam.sh` 已运行（提供 `/utlidar/cloud_deskewed` + `/utlidar/imu`）。
+
+### 架构
+
+```
+L2 → /utlidar/cloud_deskewed ─→ Point-LIO (3D SLAM)
+       ├→ /aft_mapped_to_init   (6DOF 全局定位, map→base_footprint)
+       └→ /cloud_registered     (实时3D地图)
+                  ↓ cloud_map_to_2d (z切片 0-0.4m)
+               /map (栅格地图) + map→odom TF → Nav2
+```
+
+### 验证
+
+```bash
+ros2 topic hz /Odometry        # Point-LIO 里程计
+ros2 topic echo /cloud_registered  # 3D 地图
+ros2 topic hz /map             # 2D 栅格地图
+```
+
+### 已知限制
+
+- L2 与 base_footprint 外参未标定，`odom_child_frame_id` 暂设为 `base_footprint`（近似）
+- `go2_l2.yaml` 中 `timestamp_unit: 0`（秒），若实机点云 time 字段为纳秒需改 `3`
+- 实机联调需确认 `/utlidar/imu` 的频率（`imu_time_inte` 当前 0.004 对应 250Hz）
+
 ## 已知问题
 
-- **L2 LiDAR AMCL 定位不稳**：3D→2D 投影质量差。备选：slam_toolbox 定位模式
+- **L2 LiDAR AMCL 定位不稳**：3D→2D 投影质量差。备选：slam_toolbox 定位模式、Point-LIO 3D SLAM（见上）
 - **DDS param 偶发超时**：不影响 topic 数据流
 - **双网口 IP 冲突**：树莓派和 Go2 不能同网段
