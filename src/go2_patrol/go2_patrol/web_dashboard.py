@@ -322,8 +322,15 @@ class Handler(BaseHTTPRequestHandler):
             d = ds.to_dict(); d["map_meta"] = {"resolution": MAP_META["resolution"], "origin": MAP_META["origin"], "width": MAP_META["width"], "height": MAP_META["height"]}
             self._s(json.dumps(d, ensure_ascii=False), "application/json")
         elif p.path == "/api/map_pgm":
+            # 浏览器不支持 NetPBM PGM, 用 cv2 转 PNG 输出 (尺寸不变, 坐标换算不受影响)
             pp = MAP_META.get("pgm_path", MAP_PGM)
             if os.path.exists(pp):
+                import cv2 as _cv2
+                img = _cv2.imread(pp, _cv2.IMREAD_GRAYSCALE)
+                if img is not None:
+                    ok, buf = _cv2.imencode(".png", img)
+                    if ok:
+                        self._s(buf.tobytes(), "image/png"); return
                 with open(pp, "rb") as f: self._s(f.read(), "image/x-portable-graymap")
             else: self._s(b"", "image/png", 404)
         elif p.path == "/api/route_yaml":
