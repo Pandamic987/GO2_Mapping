@@ -81,8 +81,10 @@ ros2 run nav2_map_server map_saver_cli -f ~/go2_map_l2
 ```bash
 bash ~/Desktop/go2-nav.sh ~/go2_map_l2.yaml       # 2D 定位 (AMCL)
 bash ~/Desktop/go2-nav.sh ~/go2_map_l2.yaml --3d  # 3D 定位 (Point-LIO, 跳过 AMCL)
+bash ~/Desktop/go2-nav.sh ~/go2_map_l2.yaml --slam  # slam_toolbox 定位 (Karto)
 # RViz: 2D Pose Estimate → 2D Goal Pose
 ```
+> `--slam` 需要 posegraph 地图（2D 建图时调用 `/slam_toolbox/serialize_map` 服务保存，见 go2-slam.sh 底部提示）
 
 ### 巡逻
 ```bash

@@ -1,10 +1,17 @@
 from launch import LaunchDescription
-from launch_ros.actions import Node
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo
+from launch.actions import (DeclareLaunchArgument, EmitEvent, IncludeLaunchDescription,
+                            LogInfo, RegisterEventHandler)
 from launch.conditions import IfCondition
+from launch.events import matches_action
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import (LaunchConfiguration, PathJoinSubstitution,
+                                  PythonExpression)
+from launch_ros.actions import LifecycleNode, Node
+from launch_ros.event_handlers import OnStateTransition
+from launch_ros.events.lifecycle import ChangeState
+from launch_ros.substitutions import FindPackageShare
 from ament_index_python.packages import get_package_share_directory
+from lifecycle_msgs.msg import Transition
 import os
 
 
@@ -21,7 +28,10 @@ def generate_launch_description():
     )
     localization_arg = DeclareLaunchArgument(
         "localization", default_value="amcl",
-        description="定位方案: amcl (2D粒子滤波, 默认) | plio (Point-LIO 3D SLAM)")
+        description="定位方案: amcl (2D粒子滤波, 默认) | slam (slam_toolbox Karto) | plio (Point-LIO 3D SLAM)")
+    map_posegraph_arg = DeclareLaunchArgument(
+        "map_posegraph", default_value="/home/hjkc/go2_map_l2",
+        description="slam_toolbox 定位模式的地图 (posegraph 基础名, 无扩展名)")
     use_sim_time = LaunchConfiguration("use_sim_time", default="false")
     params_file = os.path.join(go2_nav2_pkg, "config", "nav2_params.yaml")
 
@@ -29,6 +39,8 @@ def generate_launch_description():
     loc = LaunchConfiguration("localization")
     use_amcl = PythonExpression(
         ["'true' if '", loc, "' == 'amcl' else 'false'"])
+    use_slam = PythonExpression(
+        ["'true' if '", loc, "' == 'slam' else 'false'"])
     use_plio = PythonExpression(
         ["'true' if '", loc, "' == 'plio' else 'false'"])
 
@@ -76,6 +88,43 @@ def generate_launch_description():
         name="lifecycle_manager_localization",
         parameters=[{"autostart": True, "node_names": ["map_server", "amcl"]}],
         condition=IfCondition(use_amcl),
+    )
+
+    # slam 模式: slam_toolbox 定位 (Karto 扫描匹配, 替代 AMCL)
+    # 地图: <map_posegraph>.posegraph + .data (建图时 slam_toolbox 序列化保存)
+    slam_toolbox_node = LifecycleNode(
+        package="slam_toolbox",
+        executable="localization_slam_toolbox_node",
+        name="slam_toolbox",
+        parameters=[
+            PathJoinSubstitution([
+                FindPackageShare("go2_slam"),
+                "config", "mapper_params_localization.yaml"
+            ]),
+            {"map_file_name": LaunchConfiguration("map_posegraph")},
+            {"use_sim_time": use_sim_time},
+        ],
+        output="screen",
+        namespace="",
+        condition=IfCondition(use_slam),
+    )
+    configure_slam = EmitEvent(
+        event=ChangeState(
+            lifecycle_node_matcher=matches_action(slam_toolbox_node),
+            transition_id=Transition.TRANSITION_CONFIGURE),
+        condition=IfCondition(use_slam),
+    )
+    activate_slam = RegisterEventHandler(
+        OnStateTransition(
+            target_lifecycle_node=slam_toolbox_node,
+            start_state="configuring", goal_state="inactive",
+            entities=[
+                LogInfo(msg="[slam_toolbox] activating"),
+                EmitEvent(event=ChangeState(
+                    lifecycle_node_matcher=matches_action(slam_toolbox_node),
+                    transition_id=Transition.TRANSITION_ACTIVATE)),
+            ]),
+        condition=IfCondition(use_slam),
     )
 
     # plio 模式: Point-LIO 3D SLAM (替代 AMCL)
@@ -137,10 +186,11 @@ def generate_launch_description():
 
     return LaunchDescription([
         LogInfo(msg="=== Go2 Navigation2 ==="),
-        map_arg, localization_arg,
+        map_arg, localization_arg, map_posegraph_arg,
         driver_launch, ekf_launch, pointcloud_launch, robot_model_launch,
         point_lio_launch,
         map_server, amcl, lifecycle_loc,
+        slam_toolbox_node, configure_slam, activate_slam,
         planner, controller, velocity_smoother, bt_navigator, behavior, smoother, lifecycle_nav,
         rviz,
     ])

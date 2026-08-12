@@ -74,10 +74,25 @@ sudo ip addr add 192.168.123.100/24 dev enP7s7 2>/dev/null
 # 检查连通（--no-check 可放在任意位置跳过检查）
 SKIP_CONNECT=false
 THREED_MODE=false
+SLAM_MODE=false
 for arg in "$@"; do
     [[ "$arg" == "--no-check" ]] && SKIP_CONNECT=true
     [[ "$arg" == "--3d" ]] && THREED_MODE=true
+    [[ "$arg" == "--slam" ]] && SLAM_MODE=true
 done
+
+# slam_toolbox 定位模式: 需要 posegraph 地图 (建图时 serialize_map 保存)
+if $SLAM_MODE; then
+    MAP_BASE="${MAP_FILE%.*}"                      # 去扩展名
+    MAP_BASE="${MAP_BASE/#\~/$HOME}"               # 展开 ~
+    if [ ! -f "$MAP_BASE.posegraph" ]; then
+        echo "❌ slam_toolbox 定位需要 posegraph 地图: $MAP_BASE.posegraph"
+        echo "   请用 2D 建图 (go2-slam.sh) 后调用:"
+        echo "   ros2 service call /slam_toolbox/serialize_map slam_toolbox/srv/SerializePoseGraph \"{filename: '$MAP_BASE'}\""
+        exit 1
+    fi
+    echo "📍 posegraph: $MAP_BASE.posegraph"
+fi
 ping -c1 -W1 192.168.123.161 >/dev/null 2>&1
 if [ $? -ne 0 ]; then
     if $SKIP_CONNECT; then
@@ -130,6 +145,10 @@ echo "🚀 启动导航 (日志: $NAV_LOG)..."
 if $THREED_MODE; then
     echo "   🧊 3D 定位模式 (Point-LIO, 跳过 AMCL, 无需 2D Pose Estimate)"
     ros2 launch go2_navigation2 go2_nav2.launch.py map:="$MAP_FILE" localization:=plio >"$NAV_LOG" 2>&1 &
+elif $SLAM_MODE; then
+    echo "   🗺️  slam_toolbox 定位模式 (Karto, posegraph 扫描匹配)"
+    ros2 launch go2_navigation2 go2_nav2.launch.py map:="$MAP_FILE" \
+        localization:=slam map_posegraph:="$MAP_BASE" >"$NAV_LOG" 2>&1 &
 else
     echo "   📍 2D 定位模式 (AMCL)"
     ros2 launch go2_navigation2 go2_nav2.launch.py map:="$MAP_FILE" >"$NAV_LOG" 2>&1 &
@@ -153,6 +172,10 @@ if $THREED_MODE; then
     echo "  RViz2 中操作 (3D 定位, Point-LIO 已自动对齐):"
     echo "    1. 点击 '2D Goal Pose' → 在地图上标记目标位置+朝向"
     echo "    2. 机器人将自动规划路径并导航"
+elif $SLAM_MODE; then
+    echo "  RViz2 中操作 (slam_toolbox 定位):"
+    echo "    1. 点击 '2D Pose Estimate' → 在 posegraph 地图上对齐初始位姿"
+    echo "    2. 点击 '2D Goal Pose' → 标记目标，机器人自动导航"
 else
     echo "  RViz2 中操作:"
     echo "    1. 点击 '2D Pose Estimate' → 在地图上标记机器人初始位置+朝向"

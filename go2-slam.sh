@@ -137,4 +137,6 @@ if $PLIO_MODE; then
     echo "  保存 3D 地图: ros2 run nav2_map_server map_saver_cli -f ~/go2_map_3d"
 else
     echo "  2D 模式 Fixed Frame → base_footprint"
+    echo "  (可选) 保存 posegraph 供 slam_toolbox 定位:"
+    echo "   ros2 service call /slam_toolbox/serialize_map slam_toolbox/srv/SerializePoseGraph \"{filename: '/home/hjkc/go2_map_l2'}\""
 fi

@@ -1,0 +1,35 @@
+# Go2 巡逻系统 systemd 服务
+# 安装:
+#   sudo cp systemd/go2-patrol.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable go2-patrol   # 开机自启
+#   sudo systemctl start go2-patrol    # 立即启动
+#
+# 停止/查看:
+#   sudo systemctl stop go2-patrol
+#   journalctl -u go2-patrol -f
+#
+# 说明:
+#   - 默认 2D 定位 (AMCL); 如需 3D 定位改 ExecStart 加 --3d
+#   - --no-check: 开机时 Go2 可能未连, 跳过连通检查
+#   - 停止时执行 scripts/go2-stop.sh 清理全栈
+[Unit]
+Description=Go2 Patrol System (ROS2 Jazzy, Unitree Go2 X)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=hjkc
+WorkingDirectory=/home/hjkc
+Environment="RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"
+Environment="DISPLAY=:1"
+Environment="PATH=/usr/bin:/bin:/opt/ros/jazzy/bin"
+ExecStart=/home/hjkc/Desktop/go2-patrol.sh --no-check
+ExecStop=/home/hjkc/pandamic/Maping_DEMO/scripts/go2-stop.sh
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=45
+
+[Install]
+WantedBy=multi-user.target
