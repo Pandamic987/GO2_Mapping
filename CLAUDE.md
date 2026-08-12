@@ -101,9 +101,10 @@ ros2 lifecycle list
 ros2 topic hz /scan /odom /imu
 ```
 
-### 离线仪表盘 (不连Go2)
+### 仪表盘 (不连 Go2 也可运行)
 ```bash
-python3 /tmp/standalone_dashboard.py &
+ros2 run go2_patrol web_dashboard --ros-args -p port:=8080
+# 访问: http://127.0.0.1:8080  |  /editor 路网编辑器  |  /vision 识图截图
 ```
 
 ### 视觉离线测试

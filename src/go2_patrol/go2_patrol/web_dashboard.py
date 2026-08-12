@@ -48,6 +48,7 @@ ds = DashboardState()
 # ── 地图元数据 ──
 MAP_YAML = os.path.expanduser("~/go2_map_l2.yaml")
 MAP_PGM = os.path.expanduser("~/go2_map_l2.pgm")
+IMAGE_DIR = os.path.expanduser("~/go2_patrol_images")   # qwen_detector 截图目录
 MAP_META = {"resolution": 0.03, "origin": [-6.169, -6.728, 0],
             "width": 0, "height": 0, "pgm_path": MAP_PGM}
 
@@ -114,7 +115,7 @@ a{color:var(--bl)}
 <div class="sec"><div class="ctrl">
 <button onclick="ca('/api/pause?val=1')">⏸ 暂停</button><button onclick="ca('/api/pause?val=0')">▶ 恢复</button>
 <button onclick="ca('/api/skip')">⏭ 跳过</button><button onclick="ca('/api/reload')">🔄 重载路网</button>
-<a href="/editor">✏ 路网编辑器</a></div></div>
+<a href="/editor">✏ 路网编辑器</a><a href="/vision">📷 识图</a></div></div>
 <div class="sec"><h2>📝 事件</h2><div class="lb" id="ev">--</div></div>
 <div class="ft">Go2 Patrol · 10s刷新 · <span id="ck"></span></div>
 <script>
@@ -230,6 +231,54 @@ function cp(){navigator.clipboard.writeText(document.getElementById('yo').textCo
 function dl(){var b=new Blob([document.getElementById('yo').textContent],{type:'text/yaml'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='go2_patrol_route.yaml';a.click()}
 </script></body></html>"""
 
+VISION = r"""<!DOCTYPE html><html lang="zh"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>识图 - 垃圾检测</title>
+<style>:root{--bg:#0f172a;--card:#1e293b;--txt:#e2e8f0;--mu:#94a3b8;--gn:#22c55e;--rd:#ef4444;--bl:#3b82f6;--am:#f59e0b}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt);min-height:100vh;padding:10px}
+h1{font-size:1.1rem;text-align:center;margin-bottom:4px}
+.top{text-align:center;font-size:.75rem;color:var(--mu);margin-bottom:10px}
+a{color:var(--bl)}
+#cnt{text-align:center;color:var(--mu);font-size:.75rem;margin-bottom:8px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;max-width:1200px;margin:0 auto}
+.card{background:var(--card);border-radius:8px;overflow:hidden;cursor:zoom-in;transition:transform .12s}
+.card:hover{transform:scale(1.02)}
+.card img{width:100%;height:165px;object-fit:cover;display:block;background:#0b1220}
+.card .meta{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;font-size:.65rem;color:var(--mu)}
+.card .dt{font-family:monospace}
+.card .badge{color:var(--rd);font-weight:700}
+.empty{text-align:center;color:var(--mu);padding:40px 0;font-size:.85rem}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;cursor:zoom-out;z-index:99}
+#lightbox img{max-width:92vw;max-height:88vh;border-radius:8px}
+.ft{text-align:center;color:var(--mu);font-size:.6rem;margin-top:14px}
+</style></head><body>
+<h1>📷 识图 — 垃圾检测截图</h1>
+<div class="top"><a href="/">← 仪表盘</a> · 来自 <span style="font-family:monospace">~/go2_patrol_images/</span> · 10s 刷新</div>
+<div id="cnt">加载中...</div>
+<div id="grid"></div>
+<div id="lightbox" onclick="this.style.display='none'"><img id="lbimg" src=""></div>
+<div class="ft">Go2 Vision · 点击缩略图放大 · 仅显示最近 50 张</div>
+<script>
+var SAVEDIR='';
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function openImg(src){document.getElementById('lbimg').src=src;document.getElementById('lightbox').style.display='flex'}
+function load(){
+ fetch('/api/vision_list').then(function(r){return r.json()}).then(function(d){
+  var imgs=d.images||[];
+  document.getElementById('cnt').textContent='共 '+imgs.length+' 张检测截图';
+  var g=document.getElementById('grid'),h='';
+  if(imgs.length===0){h='<div class="empty">暂无检测截图 — 启动视觉模块 (go2-patrol.sh --with-vision) 后自动生成</div>'}
+  imgs.forEach(function(n){
+   var dt=n.replace(/_trash\.jpg$/,'').replace(/[_-]/g,':').slice(0,19);
+   h+='<div class="card" onclick="openImg(\'/api/vision_img?name='+esc(n)+'\')">'+
+      '<img src="/api/vision_img?name='+esc(n)+'" loading="lazy" alt="'+esc(n)+'">'+
+      '<div class="meta"><span class="dt">'+esc(dt)+'</span><span class="badge">🚯</span></div></div>';
+  });
+  g.innerHTML=h;
+ }).catch(function(e){document.getElementById('cnt').textContent='加载失败: '+e.message})
+}
+load();setInterval(load,10000);
+</script></body></html>"""
+
 
 # ── HTTP ──
 _web_node = None  # 由 WebDashboardNode.__init__ 设置
@@ -254,6 +303,21 @@ class Handler(BaseHTTPRequestHandler):
         p = urlparse(self.path); q = parse_qs(p.query)
         if p.path in ("/", "/index.html"): self._s(INDEX)
         elif p.path == "/editor": self._s(EDITOR)
+        elif p.path == "/vision": self._s(VISION)
+        elif p.path == "/api/vision_list":
+            imgs = []
+            if os.path.isdir(IMAGE_DIR):
+                imgs = sorted((f for f in os.listdir(IMAGE_DIR)
+                               if f.lower().endswith((".jpg", ".jpeg", ".png"))),
+                              reverse=True)[:50]
+            self._s(json.dumps({"images": imgs}, ensure_ascii=False), "application/json")
+        elif p.path == "/api/vision_img":
+            name = os.path.basename(q.get("name", [""])[0])   # 防路径穿越
+            fp = os.path.join(IMAGE_DIR, name)
+            if name and os.path.isfile(fp):
+                ct = "image/png" if name.lower().endswith(".png") else "image/jpeg"
+                with open(fp, "rb") as f: self._s(f.read(), ct)
+            else: self._s(b"", "image/png", 404)
         elif p.path == "/api/status":
             d = ds.to_dict(); d["map_meta"] = {"resolution": MAP_META["resolution"], "origin": MAP_META["origin"], "width": MAP_META["width"], "height": MAP_META["height"]}
             self._s(json.dumps(d, ensure_ascii=False), "application/json")
@@ -316,7 +380,7 @@ class WebDashboardNode(Node):
         self._httpd = HTTPServer((host, port), Handler)
         self._th = threading.Thread(target=self._httpd.serve_forever, daemon=True)
         self._th.start()
-        self.get_logger().info(f"🌐 http://{host}:{port} | 编辑器: http://{host}:{port}/editor")
+        self.get_logger().info(f"🌐 http://{host}:{port} | 编辑器: http://{host}:{port}/editor | 识图: http://{host}:{port}/vision")
 
     def _s_cb(self, m): ds.update(state=m.data, last_update=time.time())
     def _st_cb(self, m):
